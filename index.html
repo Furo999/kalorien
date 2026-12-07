@@ -31,6 +31,15 @@ header h1{font-size:24px;margin:0;flex:1;font-weight:800}
 .banner{background:var(--card);border-radius:14px;padding:12px 14px;font-size:14px;margin-bottom:12px;display:none}
 .banner.on{display:block}
 .banner button{background:none;border:0;color:var(--acc);font-weight:700;padding:0}
+.inst{align-items:center;gap:12px;background:var(--acc);color:#fff}
+.inst.on{display:flex}
+.inst img{width:44px;height:44px;border-radius:11px;flex:none;box-shadow:0 0 0 2px rgb(255 255 255/.5)}
+.inst .tx{flex:1;line-height:1.3}.inst .tx b{display:block;font-size:15px}.inst .tx small{opacity:.9}
+.inst .go{background:#fff!important;color:var(--acc)!important;border-radius:10px!important;height:40px;padding:0 14px!important;font-weight:800}
+.inst .cl{color:#fff!important;font-size:22px;width:32px;height:40px;opacity:.85}
+.stp{display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--line);padding:12px 0}
+.stp .n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:800}
+.stp svg{width:20px;height:20px;vertical-align:-4px;color:#0a84ff}
 
 .hero{background:var(--card);border-radius:22px;padding:20px;display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:20px;align-items:center}
 .ring{position:relative;aspect-ratio:1}
@@ -124,6 +133,7 @@ a{color:var(--acc)}
   <h1>Kalorien</h1>
   <button class="ib" id="btnSet" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
 </header>
+<div class="banner inst" id="instBanner"><img src="icon-180.png" alt=""><div class="tx"><b>Als App installieren</b><small>Mit eigenem Symbol</small></div><button class="go" id="bInst">Installieren</button><button class="cl" id="bInstX" aria-label="Ausblenden">×</button></div>
 <div class="banner" id="keyBanner">Für die Foto-Erkennung fehlt noch dein KI-Schlüssel. <button id="bKey">Jetzt eintragen</button></div>
 <div class="datebar">
   <button class="ib" id="prev" aria-label="Vorheriger Tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m15 18-6-6 6-6"/></svg></button>
@@ -346,6 +356,36 @@ $('#aText').onclick=()=>{open('Suchen &amp; eintippen',`<label class="fld"><span
   $('#offb').onclick=offSearch;$('#q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();offSearch()}};
   $('#ai').onclick=async()=>{const t=$('#q').value.trim();if(!t){$('#q').focus();return}if(needKey())return;loading('KI schätzt die Nährwerte …');try{review(await ask(P_TEXT(t)))}catch(err){fail(err.message)}}};
 
+/* ---------- Als App installieren ---------- */
+const ua=navigator.userAgent;
+const isIOS=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const inApp=/FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|TikTok/i.test(ua);
+const iosOther=isIOS&&/CriOS|FxiOS|EdgiOS/.test(ua);
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let deferredPrompt=null;
+function showInst(){if(isStandalone()||LS.get('instHide'))return;$('#instBanner').classList.add('on')}
+function hideInst(){$('#instBanner').classList.remove('on')}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;showInst()});
+addEventListener('appinstalled',()=>{deferredPrompt=null;hideInst();close();toast('App installiert – du findest sie auf deinem Startbildschirm')});
+if(isIOS||inApp)showInst();
+const SHARE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M8 7l4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+const step=(n,t)=>`<div class="stp"><span class="n">${n}</span><div>${t}</div></div>`;
+async function install(){
+  if(isStandalone()){toast('Die App ist bereits installiert');return}
+  if(deferredPrompt){deferredPrompt.prompt();const r=await deferredPrompt.userChoice.catch(()=>({}));deferredPrompt=null;if(r.outcome==='accepted')hideInst();return}
+  if(inApp){open('Im Browser öffnen',`<p>Du hast die App in einer anderen App geöffnet (z. B. WhatsApp). Dort kann man nicht installieren.</p>${step(1,`Tippe oben oder unten auf die drei Punkte bzw. ${SHARE}`)}${step(2,`Wähle <b>„In Safari öffnen“</b> bzw. <b>„Im Browser öffnen“</b>`)}${step(3,'Tippe dort erneut auf <b>Installieren</b>')}`);return}
+  if(isIOS){open('Auf dem iPhone installieren',`<p>Apple erlaubt hier keinen Installieren-Knopf – es sind aber nur drei Tipps:</p>
+    ${step(1,`Tippe in ${iosOther?'deinem Browser':'Safari'} auf <b>Teilen</b> ${SHARE} – ${iosOther?'meist oben rechts oder im Menü':'unten in der Mitte (bzw. oben rechts auf dem iPad)'}`)}
+    ${step(2,'Scrolle etwas nach unten und tippe auf <b>„Zum Home-Bildschirm“</b>. Nicht dabei? Ganz unten auf „Aktionen bearbeiten“.')}
+    ${step(3,'Tippe oben rechts auf <b>„Hinzufügen“</b>. Fertig – das orange Symbol liegt jetzt auf deinem Home-Bildschirm.')}
+    <p style="margin-top:12px">Öffne die App danach immer über das neue Symbol. Deine Einträge aus Safari werden dabei nicht übernommen – leg sie vorher über Einstellungen → Sicherung um.</p><button class="btn" id="ok">Verstanden</button>`);$('#ok').onclick=close;return}
+  open('App installieren',`<p>Dein Browser hat noch keine Ein-Tipp-Installation angeboten. So geht es von Hand:</p>
+    ${step(1,'Tippe oben rechts auf das Menü <b>⋮</b> (Chrome) bzw. <b>≡</b>')}
+    ${step(2,'Wähle <b>„App installieren“</b> oder <b>„Zum Startbildschirm hinzufügen“</b>')}
+    ${step(3,'Bestätige mit <b>„Installieren“</b>')}<button class="btn" id="ok">Verstanden</button>`);$('#ok').onclick=close}
+$('#bInst').onclick=install;
+$('#bInstX').onclick=()=>{LS.set('instHide',true);hideInst();toast('Du findest „Als App installieren“ jederzeit in den Einstellungen')};
+
 /* ---------- Wasser ---------- */
 const addWater=ml=>{day.water=Math.max(0,num(day.water)+ml);saveDay();render()};
 $('#w250').onclick=()=>addWater(250);$('#w500').onclick=()=>addWater(500);$('#wMinus').onclick=()=>addWater(-250);
@@ -385,9 +425,11 @@ function openSettings(){open('Einstellungen',`<div class="sec-h">Tagesziele</div
   <div id="pC"><label class="fld"><span>Claude-API-Schlüssel (aus platform.claude.com)</span><input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(settings.key)}"></label>
   <label class="fld"><span>Claude-Modell</span><select id="sMod"><option value="claude-sonnet-5-5">Claude Sonnet – genauer</option><option value="claude-haiku-5-5">Claude Haiku – günstiger, schneller</option></select></label></div>
   <button class="btn" id="sv">Speichern</button>
+  ${isStandalone()?'':'<div class="sec-h">App</div><button class="btn" id="sInst">Als App installieren</button>'}
   <div class="sec-h">Sicherung</div><p>Alle Daten liegen nur auf diesem Gerät. Erstelle ab und zu eine Sicherung (ohne API-Schlüssel). ${Object.keys(products).length} Produkte gespeichert.</p>
   <div class="grid2"><button class="btn sec" id="exp">Sicherung speichern</button><button class="btn sec" id="imp">Sicherung laden</button></div>
   <p style="margin-top:18px">Produktdaten: <a href="https://de.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL). KI-Werte sind Schätzungen.</p>`);
+  if($('#sInst'))$('#sInst').onclick=()=>install();
   $('#sMod').value=settings.model;$('#sProv').value=settings.provider;
   const sw=()=>{const g=$('#sProv').value==='gemini';$('#pG').hidden=!g;$('#pC').hidden=g};$('#sProv').onchange=sw;sw();
   $('#sv').onclick=()=>{Object.assign(settings,{weight:num($('#sw').value)||75,water:num($('#swa').value)||2000,kcal:num($('#sk').value)||2000,p:num($('#sp').value),c:num($('#sc').value),f:num($('#sf').value),provider:$('#sProv').value,gkey:$('#sGKey').value.trim(),gmodel:$('#sGMod').value.trim()||'gemini-flash-latest',key:$('#sKey').value.trim(),model:$('#sMod').value});saveSettings();render();close();toast('Gespeichert')};
