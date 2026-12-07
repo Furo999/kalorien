@@ -212,12 +212,22 @@ const b64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(S
 const hasKey=()=>settings.provider==='gemini'?!!settings.gkey:!!settings.key;
 async function askGemini(prompt,images){
   const parts=[];for(const b of images)parts.push({inline_data:{mime_type:'image/jpeg',data:await b64(b)}});parts.push({text:prompt});
-  const model=encodeURIComponent((settings.gmodel||'gemini-flash-latest').trim());
-  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':settings.gkey},
-    body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0.2,responseMimeType:'application/json'}})});
-  const j=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(r.status===400&&/API key/i.test(j.error?.message||'')?'Der Gemini-Schlüssel ist ungültig.':r.status===429?'Tageslimit der kostenlosen KI erreicht oder zu viele Anfragen – bitte später erneut versuchen.':r.status===404?'Das KI-Modell wurde nicht gefunden. Prüfe den Modellnamen in den Einstellungen.':(j.error&&j.error.message)||('Fehler '+r.status));
-  return parseJ(((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join(''))}
+  const body=JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0.2,responseMimeType:'application/json'}});
+  /* Bei Überlastung (503) oder Limit (429): kurz warten, erneut versuchen, dann auf Ausweichmodelle wechseln */
+  const models=[...new Set([(settings.gmodel||'gemini-flash-latest').trim(),'gemini-flash-lite-latest','gemini-flash-latest'])];
+  const wait=ms=>new Promise(ok=>setTimeout(ok,ms));let last=null;
+  for(const m of models){for(let a=0;a<2;a++){
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':settings.gkey},body});
+    const j=await r.json().catch(()=>({}));
+    if(r.ok){const txt=((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(txt)return parseJ(txt);last='Die KI hat keine Antwort geliefert – bitte nochmal versuchen.';break}
+    const msg=j.error?.message||'';
+    if(r.status===400&&/API key/i.test(msg))throw new Error('Der Gemini-Schlüssel ist ungültig. Bitte in den Einstellungen prüfen.');
+    if(r.status===403)throw new Error('Der Gemini-Schlüssel hat keinen Zugriff. Erstelle in aistudio.google.com einen neuen Schlüssel.');
+    if(r.status===503||r.status===500){last='Googles kostenlose KI ist gerade überlastet. Bitte in ein paar Minuten nochmal versuchen.';if(a===0){await wait(2500);continue}break}
+    if(r.status===429){last='Das kostenlose Tageslimit ist erreicht oder es kamen zu viele Anfragen. Bitte später nochmal versuchen.';break}
+    if(r.status===404){last='Das KI-Modell wurde nicht gefunden.';break}
+    throw new Error(msg||('Fehler '+r.status))}}
+  throw new Error(last||'Die KI ist gerade nicht erreichbar.')}
 async function ask(prompt,images=[]){
   if(!hasKey())throw new Error('Bitte zuerst deinen KI-Schlüssel in den Einstellungen eintragen.');
   if(!navigator.onLine)throw new Error('Keine Internetverbindung.');
