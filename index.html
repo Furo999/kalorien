@@ -56,7 +56,13 @@ header h1{font-size:24px;margin:0;flex:1;font-weight:800}
 .wd span{font-size:12px;color:var(--mut)}
 .wd.on span{color:var(--ink);font-weight:800}
 
-.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0 22px}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0 14px}
+@media(max-width:520px){.acts{grid-template-columns:repeat(2,minmax(0,1fr))}.act{min-height:76px;flex-direction:row;gap:10px}}
+.water{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:18px;padding:12px 14px;margin-bottom:22px}
+.water .wt{flex:1}.water .wt b{font-size:17px}.water .wt small{display:block;color:var(--mut);font-size:13px}
+.water .bar{margin-top:6px}.water .bar i{background:#1c9bd8}
+.wb{height:44px;min-width:44px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.it.sp .k{color:#1f9d55}
 .act{border:0;border-radius:18px;padding:14px 8px;min-height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:600;font-size:14px;line-height:1.2;text-align:center;background:var(--card)}
 .act svg{width:28px;height:28px}
 .act.a1{background:var(--acc);color:#fff}
@@ -132,7 +138,7 @@ a{color:var(--acc)}
   </div>
   <div>
     <div id="macros"></div>
-    <div class="sum"><span>Gegessen <b class="num" id="eaten">0</b></span><span>Ziel <b class="num" id="goal">2000</b> kcal</span></div>
+    <div class="sum"><span>Gegessen <b class="num" id="eaten">0</b></span><span>Ziel <b class="num" id="goal">2000</b> kcal</span><span id="burnWrap" hidden>Sport <b class="num" id="burn">+0</b></span></div>
   </div>
 </section>
 <div class="week" id="week" aria-label="Letzte 7 Tage"></div>
@@ -141,12 +147,15 @@ a{color:var(--acc)}
   <button class="act a1" id="aPhoto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Mahlzeit fotografieren</button>
   <button class="act" id="aCode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>Barcode scannen</button>
   <button class="act" id="aText"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Suchen &amp; eintippen</button>
+  <button class="act" id="aSport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="14" cy="4.5" r="2"/><path d="m6 21 3.5-6 3 2.5V22M8 11l3-3 3.5 2 3 .5M11 8l-1.5 6"/></svg>Sport eintragen</button>
 </div>
+<div class="water" aria-label="Wasser"><div class="wt"><b class="num" id="wVal">0 ml</b><small id="wLbl">Wasser · Ziel 2.000 ml</small><div class="bar"><i id="wBar" style="width:0"></i></div></div><button class="wb" id="wMinus" aria-label="250 ml weniger">−</button><button class="wb" id="w250">+250</button><button class="wb" id="w500">+500</button></div>
 <input type="file" id="fMeal" accept="image/*" hidden>
 <input type="file" id="fLabel" accept="image/*" hidden>
 <input type="file" id="fImport" accept="application/json,.json" hidden>
 
 <section id="meals"></section>
+<section id="sport"></section>
 </div>
 
 <div class="veil" id="veil"></div>
@@ -159,14 +168,14 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const r0=n=>Math.round(+n||0), r1=n=>Math.round((+n||0)*10)/10, num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)?n:0};
 const dkey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-const MEALS=[['fr','Frühstück'],['mi','Mittagessen'],['ab','Abendessen'],['sn','Snacks']];
+const MEALS=[['fr','Frühstück'],['mi','Mittagessen'],['ab','Abendessen'],['sn','Snacks'],['ge','Getränke']];
 const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
 const ZX_URL='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
 
 /* ---------- Speicher (nur auf diesem Gerät) ---------- */
 const LS={get(k){try{return JSON.parse(localStorage.getItem('kt:'+k))}catch(e){return null}},set(k,v){try{localStorage.setItem('kt:'+k,JSON.stringify(v))}catch(e){toast('Speicher voll – bitte Sicherung erstellen und alte Tage löschen.')}}};
 let cur=new Date();cur.setHours(12,0,0,0);
-let settings=Object.assign({kcal:2000,p:120,c:220,f:70,provider:'gemini',gkey:'',gmodel:'gemini-flash-latest',key:'',model:'claude-sonnet-5-5'},LS.get('settings')||{});
+let settings=Object.assign({weight:75,water:2000,kcal:2000,p:120,c:220,f:70,provider:'gemini',gkey:'',gmodel:'gemini-flash-latest',key:'',model:'claude-sonnet-5-5'},LS.get('settings')||{});
 if(settings.key&&!settings.gkey&&!(LS.get('settings')||{}).provider)settings.provider='claude';
 let products=(LS.get('products')||{}).map||{};
 let day={items:[]};
@@ -178,9 +187,11 @@ const tot=items=>items.reduce((a,i)=>({k:a.k+(+i.kcal||0),p:a.p+(+i.p||0),c:a.c+
 function render(){
   const today=new Date();today.setHours(12,0,0,0);const diff=Math.round((cur-today)/864e5);
   $('#dateLbl').textContent=diff===0?'Heute':diff===-1?'Gestern':diff===1?'Morgen':`${WD[cur.getDay()]}, ${cur.getDate()}. ${cur.toLocaleDateString('de-DE',{month:'long'})}`;
-  const t=tot(day.items), g=settings.kcal||2000, left=g-t.k, over=left<0;
+  const t=tot(day.items), burned=burnedOf(day), g=(settings.kcal||2000)+burned, left=g-t.k, over=left<0;
   $('#left').textContent=r0(Math.abs(left)).toLocaleString('de-DE');$('#leftLbl').textContent=over?'kcal über Ziel':'kcal übrig';
-  $('#eaten').textContent=r0(t.k).toLocaleString('de-DE');$('#goal').textContent=r0(g).toLocaleString('de-DE');
+  $('#eaten').textContent=r0(t.k).toLocaleString('de-DE');$('#goal').textContent=r0(settings.kcal||2000).toLocaleString('de-DE');$('#burn').textContent='+'+r0(burned).toLocaleString('de-DE');$('#burnWrap').hidden=!burned;
+  const wz=settings.water||2000;$('#wVal').textContent=r0(day.water).toLocaleString('de-DE')+' ml';$('#wLbl').textContent='Wasser · Ziel '+r0(wz).toLocaleString('de-DE')+' ml';$('#wBar').style.width=Math.min(100,day.water/wz*100)+'%';
+  $('#sport').innerHTML=`<div class="meal"><h2>Sport &amp; Bewegung<span class="num">−${r0(burned)} kcal</span></h2>${day.sport.length?day.sport.map(s=>`<button class="it sp" data-s="${esc(s.id)}"><div class="n"><b>${esc(s.name)}</b><small class="num">${s.min?r0(s.min)+' min':'eigene Angabe'}</small></div><span class="k num">+${r0(s.kcal)}</span></button>`).join(''):'<div class="empty">Noch kein Sport eingetragen – verbrannte kcal werden deinem Tagesbudget gutgeschrieben</div>'}</div>`;
   const arc=$('#arc');arc.style.strokeDashoffset=326.7*(1-Math.min(t.k/g,1));arc.style.stroke=over?'var(--over)':'var(--acc)';
   $('#macros').innerHTML=[['Eiweiß',t.p,settings.p,'--p'],['Kohlenhydrate',t.c,settings.c,'--c'],['Fett',t.f,settings.f,'--f']].map(([n,v,z,c])=>`<div class="macro"><div class="row"><span>${n}</span><span class="num">${r0(v)} / ${r0(z)} g</span></div><div class="bar"><i style="width:${Math.min(100,v/(z||1)*100)}%;background:var(${c})"></i></div></div>`).join('');
   $('#meals').innerHTML=MEALS.map(([id,name])=>{const its=day.items.filter(i=>i.meal===id);
@@ -188,9 +199,11 @@ function render(){
   drawWeek();$('#keyBanner').classList.toggle('on',!hasKey());
 }
 function drawWeek(){const g=settings.kcal||2000;const days=[...Array(7)].map((_,i)=>{const d=new Date(cur);d.setDate(d.getDate()-6+i);return d});
-  const vals=days.map(d=>dkey(d)===dkey(cur)?tot(day.items).k:tot((LS.get('d-'+dkey(d))||{}).items||[]).k);const mx=Math.max(g*1.25,...vals);
+  const vals=days.map(d=>{const x=dkey(d)===dkey(cur)?day:norm(LS.get('d-'+dkey(d)));return Math.max(0,tot(x.items).k-burnedOf(x))});const mx=Math.max(g*1.25,...vals);
   $('#week').innerHTML=days.map((d,i)=>`<button class="wd${dkey(d)===dkey(cur)?' on':''}" data-d="${dkey(d)}" aria-label="${d.toLocaleDateString('de-DE')}: ${r0(vals[i])} kcal"><div class="col${vals[i]>g?' over':''}${vals[i]?'':' zero'}" style="height:${Math.max(6,vals[i]/mx*62)}px"></div><span>${WD[d.getDay()]}</span></button>`).join('')}
-function openDay(){const d=LS.get(dayK());day=d&&Array.isArray(d.items)?d:{items:[]};render()}
+function norm(d){d=d&&typeof d==='object'?d:{};return{items:Array.isArray(d.items)?d.items:[],sport:Array.isArray(d.sport)?d.sport:[],water:num(d.water)}}
+const burnedOf=d=>(d.sport||[]).reduce((a,s)=>a+(+s.kcal||0),0);
+function openDay(){day=norm(LS.get(dayK()));render()}
 $('#prev').onclick=()=>{cur.setDate(cur.getDate()-1);openDay()};$('#next').onclick=()=>{cur.setDate(cur.getDate()+1);openDay()};
 $('#week').onclick=e=>{const b=e.target.closest('.wd');if(!b)return;const[y,m,d]=b.dataset.d.split('-').map(Number);cur=new Date(y,m-1,d,12);openDay()};
 function addItems(list,meal){list.forEach(x=>day.items.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meal,name:x.name||'Lebensmittel',grams:r0(x.grams),kcal:r0(x.kcal),p:r1(x.p),c:r1(x.c),f:r1(x.f),ts:Date.now()}));
@@ -242,7 +255,7 @@ async function shrink(file,max=1280){const url=URL.createObjectURL(file);try{con
   const s=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
   return await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85))}finally{URL.revokeObjectURL(url)}}
 const ITEM_FMT='{"items":[{"name":"deutscher Name","grams":Zahl,"kcal":Zahl,"protein":Zahl,"carbs":Zahl,"fat":Zahl}],"hint":"ein kurzer Satz zu Unsicherheiten"}';
-const P_MEAL=n=>`Du bist Ernährungsberater in Deutschland. Analysiere das Foto einer Mahlzeit. Erkenne jede Komponente einzeln (z. B. Brötchen, Butter, Käse getrennt), schätze die Menge in Gramm bzw. ml anhand von Teller, Besteck und Verpackungen, und berechne die Nährwerte für genau diese Menge nach üblichen deutschen Nährwerttabellen.${n?` Zusatzinfo vom Nutzer: "${n}".`:''} Antworte ausschließlich mit JSON in diesem Format: ${ITEM_FMT}. Ist kein Essen zu sehen, gib leere items und einen Hinweis zurück.`;
+const P_MEAL=n=>`Du bist Ernährungsberater in Deutschland. Analysiere das Foto einer Mahlzeit. Erkenne jede Komponente einzeln (z. B. Brötchen, Butter, Käse getrennt, auch Getränke im Bild), schätze die Menge in Gramm bzw. ml anhand von Teller, Besteck und Verpackungen, und berechne die Nährwerte für genau diese Menge nach üblichen deutschen Nährwerttabellen.${n?` Zusatzinfo vom Nutzer: "${n}".`:''} Antworte ausschließlich mit JSON in diesem Format: ${ITEM_FMT}. Ist kein Essen zu sehen, gib leere items und einen Hinweis zurück.`;
 const P_TEXT=t=>`Du bist Ernährungsberater in Deutschland. Der Nutzer beschreibt, was er gegessen oder getrunken hat: "${t}". Zerlege das in einzelne Lebensmittel, schätze übliche Mengen in Gramm bzw. ml, falls keine genannt sind, und berechne die Nährwerte für diese Mengen nach deutschen Nährwerttabellen; bekannte Markenprodukte mit ihren tatsächlichen Werten. Antworte ausschließlich mit JSON: ${ITEM_FMT}`;
 const P_LABEL=`Auf dem Foto ist eine Lebensmittelverpackung (Vorderseite, Rückseite oder Nährwerttabelle). Lies Produktname, Marke und die Nährwerte pro 100 g bzw. 100 ml ab. Wenn keine Nährwerttabelle lesbar ist, schätze die Werte für dieses Produkt und setze "estimated": true. Antworte ausschließlich mit JSON: {"name":"","brand":"","kcal100":0,"protein100":0,"carbs100":0,"fat100":0,"portion":Gramm einer üblichen Portion,"estimated":false}`;
 const needKey=()=>{if(hasKey())return false;openSettings();toast('Bitte zuerst den KI-Schlüssel eintragen');return true};
@@ -333,6 +346,28 @@ $('#aText').onclick=()=>{open('Suchen &amp; eintippen',`<label class="fld"><span
   $('#offb').onclick=offSearch;$('#q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();offSearch()}};
   $('#ai').onclick=async()=>{const t=$('#q').value.trim();if(!t){$('#q').focus();return}if(needKey())return;loading('KI schätzt die Nährwerte …');try{review(await ask(P_TEXT(t)))}catch(err){fail(err.message)}}};
 
+/* ---------- Wasser ---------- */
+const addWater=ml=>{day.water=Math.max(0,num(day.water)+ml);saveDay();render()};
+$('#w250').onclick=()=>addWater(250);$('#w500').onclick=()=>addWater(500);$('#wMinus').onclick=()=>addWater(-250);
+
+/* ---------- Sport (MET-Werte nach Compendium of Physical Activities, gerundet) ---------- */
+const ACTS=[['Spazieren gehen',3.5],['Zügig gehen',4.3],['Joggen (ca. 8 km/h)',8],['Laufen (ca. 11 km/h)',11],['Radfahren gemütlich',4],['Radfahren zügig',8],['Schwimmen',6],['Krafttraining',5],['Fitnesskurs / HIIT',8],['Fußball',7],['Wandern',6],['Treppensteigen',8],['Yoga',2.5],['Körperlich schwere Arbeit',6],['Gartenarbeit',4]];
+$('#aSport').onclick=()=>{open('Sport eintragen',`<label class="fld"><span>Aktivität</span><select id="sa">${ACTS.map(([n,m],i)=>`<option value="${i}">${esc(n)}</option>`).join('')}<option value="x">Eigene Angabe (z. B. von der Uhr)</option></select></label>
+  <div class="grid2"><label class="fld" id="fMin"><span>Dauer (Minuten)</span><input id="sm" inputmode="numeric" value="30"></label><label class="fld"><span>Verbrannte kcal</span><input id="skc" inputmode="numeric"></label></div>
+  <p id="sHint"></p><button class="btn" id="add">Hinzufügen</button>`);
+  let touched=false;
+  const calc=()=>{const v=$('#sa').value;const own=v==='x';$('#fMin').style.visibility=own?'hidden':'visible';
+    if(own){$('#sHint').textContent='Trag die kcal ein, die deine Uhr oder dein Gerät anzeigt.';if(!touched)$('#skc').value='';return}
+    const met=ACTS[v][1];const k=(met-1)*num(settings.weight||75)*num($('#sm').value)/60;
+    if(!touched)$('#skc').value=r0(k);$('#sHint').textContent=`Geschätzt für ${r1(settings.weight)} kg Körpergewicht (Gewicht in den Einstellungen änderbar). Nur der Mehrverbrauch gegenüber Ruhe wird gezählt.`};
+  $('#sa').onchange=()=>{touched=false;calc()};$('#sm').oninput=calc;$('#skc').oninput=()=>{touched=true};calc();
+  $('#add').onclick=()=>{const k=num($('#skc').value);if(!k){toast('Bitte kcal angeben');return}const v=$('#sa').value;
+    day.sport.push({id:Date.now().toString(36),name:v==='x'?'Sport (eigene Angabe)':ACTS[v][0],min:v==='x'?0:r0(num($('#sm').value)),kcal:r0(k)});saveDay();render();close();toast('Sport eingetragen')}};
+$('#sport').onclick=e=>{const b=e.target.closest('.it');if(!b)return;const s=day.sport.find(x=>x.id===b.dataset.s);if(!s)return;
+  open(esc(s.name),`<label class="fld"><span>Verbrannte kcal</span><input id="skc" inputmode="numeric" value="${r0(s.kcal)}"></label><button class="btn" id="sv">Speichern</button><button class="btn del" id="dl">Löschen</button>`);
+  $('#sv').onclick=()=>{s.kcal=r0(num($('#skc').value));saveDay();render();close()};
+  $('#dl').onclick=()=>{day.sport=day.sport.filter(x=>x.id!==s.id);saveDay();render();close();toast('Gelöscht')}};
+
 /* ---------- Eintrag bearbeiten ---------- */
 $('#meals').onclick=e=>{const b=e.target.closest('.it');if(!b)return;const it=day.items.find(i=>i.id===b.dataset.id);if(!it)return;const pg=x=>it.grams?x/it.grams:0;
   open(esc(it.name),`<div class="grid2"><label class="fld"><span>Menge (g/ml)</span><input id="gr" inputmode="decimal" value="${r0(it.grams)}"></label>${mealSel('mv')}</div><div class="live num" id="lv"></div><button class="btn" id="sv">Speichern</button><button class="btn del" id="dl">Löschen</button>`);
@@ -342,6 +377,7 @@ $('#meals').onclick=e=>{const b=e.target.closest('.it');if(!b)return;const it=da
 
 /* ---------- Einstellungen & Sicherung ---------- */
 function openSettings(){open('Einstellungen',`<div class="sec-h">Tagesziele</div><label class="fld"><span>Kalorien (kcal)</span><input id="sk" inputmode="numeric" value="${r0(settings.kcal)}"></label><div class="grid2"><label class="fld"><span>Eiweiß (g)</span><input id="sp" inputmode="numeric" value="${r0(settings.p)}"></label><label class="fld"><span>Kohlenhydrate (g)</span><input id="sc" inputmode="numeric" value="${r0(settings.c)}"></label><label class="fld"><span>Fett (g)</span><input id="sf" inputmode="numeric" value="${r0(settings.f)}"></label></div>
+  <div class="grid2"><label class="fld"><span>Körpergewicht (kg)</span><input id="sw" inputmode="decimal" value="${r1(settings.weight)}"></label><label class="fld"><span>Wasserziel (ml)</span><input id="swa" inputmode="numeric" value="${r0(settings.water)}"></label></div><p>Das Gewicht wird nur für die Berechnung der Sport-Kalorien verwendet.</p>
   <div class="sec-h">KI-Erkennung</div><p>Schlüssel werden nur auf diesem Gerät gespeichert und direkt an den gewählten KI-Anbieter geschickt.</p>
   <label class="fld"><span>KI-Anbieter</span><select id="sProv"><option value="gemini">Google Gemini – kostenlos (mit Tageslimit)</option><option value="claude">Claude (Anthropic) – kostenpflichtig</option></select></label>
   <div id="pG"><label class="fld"><span>Gemini-API-Schlüssel (aus aistudio.google.com)</span><input id="sGKey" type="password" autocomplete="off" placeholder="AIza…" value="${esc(settings.gkey)}"></label>
@@ -354,7 +390,7 @@ function openSettings(){open('Einstellungen',`<div class="sec-h">Tagesziele</div
   <p style="margin-top:18px">Produktdaten: <a href="https://de.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL). KI-Werte sind Schätzungen.</p>`);
   $('#sMod').value=settings.model;$('#sProv').value=settings.provider;
   const sw=()=>{const g=$('#sProv').value==='gemini';$('#pG').hidden=!g;$('#pC').hidden=g};$('#sProv').onchange=sw;sw();
-  $('#sv').onclick=()=>{Object.assign(settings,{kcal:num($('#sk').value)||2000,p:num($('#sp').value),c:num($('#sc').value),f:num($('#sf').value),provider:$('#sProv').value,gkey:$('#sGKey').value.trim(),gmodel:$('#sGMod').value.trim()||'gemini-flash-latest',key:$('#sKey').value.trim(),model:$('#sMod').value});saveSettings();render();close();toast('Gespeichert')};
+  $('#sv').onclick=()=>{Object.assign(settings,{weight:num($('#sw').value)||75,water:num($('#swa').value)||2000,kcal:num($('#sk').value)||2000,p:num($('#sp').value),c:num($('#sc').value),f:num($('#sf').value),provider:$('#sProv').value,gkey:$('#sGKey').value.trim(),gmodel:$('#sGMod').value.trim()||'gemini-flash-latest',key:$('#sKey').value.trim(),model:$('#sMod').value});saveSettings();render();close();toast('Gespeichert')};
   $('#exp').onclick=()=>{const out={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('kt:'))out[k]=JSON.parse(localStorage.getItem(k))}if(out['kt:settings'])out['kt:settings']={...out['kt:settings'],key:'',gkey:''};
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download=`kalorien-sicherung-${dkey(new Date())}.json`;document.body.appendChild(a);a.click();a.remove();toast('Sicherung erstellt')};
   $('#imp').onclick=()=>{$('#fImport').value='';$('#fImport').click()}}
