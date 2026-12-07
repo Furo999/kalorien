@@ -255,14 +255,24 @@ $('#aCode').onclick=async()=>{
   catch(err){const st=$('#scanSt');if(st)st.innerHTML=esc(err&&err.name==='NotAllowedError'?'Kamerazugriff wurde verweigert. Erlaube ihn in den iPhone-Einstellungen unter Safari > Kamera.':(err.message||'Kamera nicht verfügbar.'))+' Du kannst die Nummer unten eintippen.'}};
 
 /* ---------- Produktdaten: eigene Liste, dann Open Food Facts ---------- */
-function mapOFF(p,ean){const n=p.nutriments||{};let k=num(n['energy-kcal_100g']);if(!k&&n.energy_100g)k=num(n.energy_100g)/4.184;
-  return{ean:String(ean||p.code||''),name:p.product_name_de||p.product_name||'Unbenanntes Produkt',brand:String(p.brands||'').split(',')[0].trim(),k100:r1(k),p100:r1(n.proteins_100g),c100:r1(n.carbohydrates_100g),f100:r1(n.fat_100g),portion:num(p.serving_quantity)||100}}
-const OFF_FIELDS='code,product_name,product_name_de,brands,nutriments,serving_quantity';
+/* Nährwerte robust auslesen: altes Format (nutriments) und neues Format (nutrition, ab API 3.5) */
+function nutr(p,id){const n=p.nutriments||{};
+  let v=num(n[id+'_100g']);if(v)return v;
+  if(n[id]!==undefined&&!n[id+'_serving'])v=num(n[id]);if(v)return v;
+  const sets=[];const nu=p.nutrition||{};if(nu.aggregated_set)sets.push(nu.aggregated_set);(nu.input_sets||[]).forEach(s=>sets.push(s));
+  for(const s of sets){if(s.per&&!/100/.test(String(s.per)))continue;const x=(s.nutrients||{})[id];if(x){v=num(x.value??x['100g']);if(v)return v}}
+  return 0}
+function kcalOf(p){let k=nutr(p,'energy-kcal');if(!k){const kj=nutr(p,'energy-kj')||nutr(p,'energy');if(kj)k=kj/4.184}return k}
+function mapOFF(p,ean){
+  return{ean:String(ean||p.code||''),name:p.product_name_de||p.product_name||'Unbenanntes Produkt',brand:String(p.brands||'').split(',')[0].trim(),k100:r1(kcalOf(p)),p100:r1(nutr(p,'proteins')),c100:r1(nutr(p,'carbohydrates')),f100:r1(nutr(p,'fat')),portion:num(p.serving_quantity)||100}}
+const OFF_FIELDS='code,product_name,product_name_de,brands,nutriments,nutrition,serving_quantity';
 async function lookup(ean){ean=String(ean).replace(/\D/g,'');if(products[ean]){showProduct(products[ean]);return}
   if(!navigator.onLine){productForm(ean,null,'Keine Internetverbindung – trag die Werte selbst ein oder fotografiere die Nährwerttabelle.');return}
   loading('Produkt wird in Open Food Facts gesucht …');
   try{const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=${OFF_FIELDS}`);const j=await r.json().catch(()=>({}));
-    if(j.status===1&&j.product){const p=mapOFF(j.product,ean);if(p.k100){products[ean]=p;saveProducts();showProduct(p)}else productForm(ean,p,'Produkt gefunden, aber ohne Nährwerte. Bitte ergänzen oder die Nährwerttabelle fotografieren.');return}
+    if(j.status===1&&j.product){let p=mapOFF(j.product,ean);
+      if(!p.k100){try{const r2=await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json`);const j2=await r2.json();if(j2.product){const q=mapOFF(j2.product,ean);if(q.k100)p=q}}catch(e){}}
+      if(p.k100){products[ean]=p;saveProducts();showProduct(p)}else productForm(ean,p,'Produkt gefunden, aber in Open Food Facts sind keine Nährwerte hinterlegt. Bitte von der Packung abtippen oder die Nährwerttabelle fotografieren.');return}
     productForm(ean,null,'Dieses Produkt ist noch nicht in Open Food Facts. Fotografiere die Nährwerttabelle – die KI füllt alles aus.')}
   catch(e){productForm(ean,null,'Open Food Facts ist gerade nicht erreichbar. Trag die Werte selbst ein oder fotografiere die Nährwerttabelle.')}}
 function showProduct(p){open(esc(p.name),`<p>${esc(p.brand||'')}${p.brand?' · ':''}<span class="num">${r0(p.k100)} kcal</span> pro 100 g · E ${r1(p.p100)} · K ${r1(p.c100)} · F ${r1(p.f100)}</p>
@@ -274,7 +284,7 @@ function showProduct(p){open(esc(p.name),`<p>${esc(p.brand||'')}${p.brand?' · '
 let labelCb=null;
 function productForm(ean,v,msg){v=Object.assign({ean:ean||'',name:'',brand:'',k100:0,p100:0,c100:0,f100:0,portion:100},v||{});
   open(v.name?'Produkt bearbeiten':'Neues Produkt',`${msg?`<p class="warn">${esc(msg)}</p>`:''}<button class="btn" id="lab">Nährwerttabelle fotografieren (KI)</button>
-  ${ean?`<p style="margin-top:12px">EAN <span class="num">${esc(ean)}</span></p>`:''}
+  ${ean?`<p style="margin-top:12px">EAN <span class="num">${esc(ean)}</span> · <a href="https://de.openfoodfacts.org/produkt/${esc(ean)}" target="_blank" rel="noopener">bei Open Food Facts ansehen</a></p>`:''}
   <label class="fld"><span>Produktname</span><input id="pn" value="${esc(v.name)}"></label><label class="fld"><span>Marke</span><input id="pb" value="${esc(v.brand)}"></label>
   <p style="margin:12px 0 0">Nährwerte pro 100 g bzw. 100 ml</p><div class="grid4">${[['pk','kcal',v.k100],['pp','Eiweiß',v.p100],['pc','Kohlenh.',v.c100],['pf','Fett',v.f100]].map(([id,l,x])=>`<label class="fld"><span>${l}</span><input id="${id}" inputmode="decimal" value="${x?r1(x):''}"></label>`).join('')}</div>
   <label class="fld"><span>Übliche Portion (g)</span><input id="pg" inputmode="decimal" value="${r0(v.portion)}"></label><button class="btn" id="sv">Speichern &amp; weiter</button>`);
